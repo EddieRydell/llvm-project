@@ -409,7 +409,6 @@ void llvm::copyMetadataForLoad(LoadInst &Dest, const LoadInst &Source) {
     case LLVMContext::MD_dbg:
     case LLVMContext::MD_tbaa:
     case LLVMContext::MD_prof:
-    case LLVMContext::MD_fpmath:
     case LLVMContext::MD_tbaa_struct:
     case LLVMContext::MD_invariant_load:
     case LLVMContext::MD_alias_scope:
@@ -442,6 +441,7 @@ void llvm::copyMetadataForLoad(LoadInst &Dest, const LoadInst &Source) {
       copyRangeMetadata(DL, Source, N, Dest);
       break;
 
+    case LLVMContext::MD_fpmath:
     case LLVMContext::MD_nofpclass:
       // This only applies if the floating-point type interpretation. This
       // should handle degenerate cases like casting between a scalar and single
