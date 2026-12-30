@@ -179,9 +179,9 @@ struct ConvertIndexCeilDivUPattern final : OpConversionPattern<CeilDivUOp> {
 // ConvertIndexFloorDivS
 //===----------------------------------------------------------------------===//
 
-/// Convert `floordivs(n, m)` into `x = m < 0 ? 1 : -1` and then
-/// `n*m < 0 ? -1 - (x-n)/m : n/m`. Formula taken from the equivalent conversion
-/// in IndexToLLVM.
+/// Convert `floordivs(n, m)` into `z = n / m` and then
+/// `z*m != n && (n < 0) != (m < 0) ? z - 1 : z`. Formula taken from the
+/// equivalent conversion in IndexToLLVM.
 struct ConvertIndexFloorDivSPattern final : OpConversionPattern<FloorDivSOp> {
   using Base::Base;
 
@@ -198,30 +198,24 @@ struct ConvertIndexFloorDivSPattern final : OpConversionPattern<FloorDivSOp> {
                                            IntegerAttr::get(nType, 0));
     Value posOne = spirv::ConstantOp::create(rewriter, loc, nType,
                                              IntegerAttr::get(nType, 1));
-    Value negOne = spirv::ConstantOp::create(rewriter, loc, nType,
-                                             IntegerAttr::get(nType, -1));
 
-    // Compute `x`.
-    Value mNeg = spirv::SLessThanOp::create(rewriter, loc, m, zero);
-    Value x = spirv::SelectOp::create(rewriter, loc, mNeg, posOne, negOne);
+    // Compute the truncated quotient. Signed division rounds towards zero, so
+    // it already rounds down whenever the exact quotient is positive.
+    Value quotient = spirv::SDivOp::create(rewriter, loc, n, m);
+    Value quotientMinusOne =
+        spirv::ISubOp::create(rewriter, loc, quotient, posOne);
 
-    // Compute the negative result
-    Value xMinusN = spirv::ISubOp::create(rewriter, loc, x, n);
-    Value xMinusNDivM = spirv::SDivOp::create(rewriter, loc, xMinusN, m);
-    Value negRes = spirv::ISubOp::create(rewriter, loc, negOne, xMinusNDivM);
-
-    // Compute the positive result.
-    Value posRes = spirv::SDivOp::create(rewriter, loc, n, m);
-
-    // Pick the negative result if `n` and `m` have different signs and `n` is
-    // non-zero, i.e. `(n < 0) != (m < 0) && n != 0`.
+    // Correct the quotient by one if the division is inexact and the exact
+    // quotient is negative, i.e. if `n` and `m` have different signs.
+    Value product = spirv::IMulOp::create(rewriter, loc, quotient, m);
+    Value inexact = spirv::INotEqualOp::create(rewriter, loc, n, product);
     Value nNeg = spirv::SLessThanOp::create(rewriter, loc, n, zero);
+    Value mNeg = spirv::SLessThanOp::create(rewriter, loc, m, zero);
     Value diffSign =
         spirv::LogicalNotEqualOp::create(rewriter, loc, nNeg, mNeg);
-    Value nNonZero = spirv::INotEqualOp::create(rewriter, loc, n, zero);
-
-    Value cmp = spirv::LogicalAndOp::create(rewriter, loc, diffSign, nNonZero);
-    rewriter.replaceOpWithNewOp<spirv::SelectOp>(op, cmp, negRes, posRes);
+    Value cmp = spirv::LogicalAndOp::create(rewriter, loc, inexact, diffSign);
+    rewriter.replaceOpWithNewOp<spirv::SelectOp>(op, cmp, quotientMinusOne,
+                                                 quotient);
     return success();
   }
 };

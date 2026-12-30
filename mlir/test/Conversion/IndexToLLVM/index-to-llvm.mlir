@@ -116,24 +116,19 @@ func.func @ceildivu(%n: index, %m: index) -> index {
 func.func @floordivs(%n: index, %m: index) -> index {
   // CHECK-DAG: %[[N:.*]] = builtin.unrealized_conversion_cast %[[NI]]
   // CHECK-DAG: %[[M:.*]] = builtin.unrealized_conversion_cast %[[MI]]
-  // CHECK-DAG: %[[ZERO:.*]] = llvm.mlir.constant(0 :
-  // CHECK-DAG: %[[POS_ONE:.*]] = llvm.mlir.constant(1 :
-  // CHECK-DAG: %[[NEG_ONE:.*]] = llvm.mlir.constant(-1 :
+  // CHECK: %[[ZERO:.*]] = llvm.mlir.constant(0 :
+  // CHECK: %[[ONE:.*]] = llvm.mlir.constant(1 :
 
-  // CHECK: %[[M_NEG:.*]] = llvm.icmp "slt" %[[M]], %[[ZERO]]
-  // CHECK: %[[X:.*]] = llvm.select %[[M_NEG]], %[[POS_ONE]], %[[NEG_ONE]]
+  // CHECK: %[[QUOTIENT:.*]] = llvm.sdiv %[[N]], %[[M]]
+  // CHECK: %[[QUOTIENT_MINUS_ONE:.*]] = llvm.sub %[[QUOTIENT]], %[[ONE]]
 
-  // CHECK: %[[X_MINUS_N:.*]] = llvm.sub %[[X]], %[[N]]
-  // CHECK: %[[X_MINUS_N_DIV_M:.*]] = llvm.sdiv %[[X_MINUS_N]], %[[M]]
-  // CHECK: %[[NEG_RES:.*]] = llvm.sub %[[NEG_ONE]], %[[X_MINUS_N_DIV_M]]
-
-  // CHECK: %[[POS_RES:.*]] = llvm.sdiv %[[N]], %[[M]]
-
+  // CHECK: %[[PRODUCT:.*]] = llvm.mul %[[QUOTIENT]], %[[M]]
+  // CHECK: %[[INEXACT:.*]] = llvm.icmp "ne" %[[N]], %[[PRODUCT]]
   // CHECK: %[[N_NEG:.*]] = llvm.icmp "slt" %[[N]], %[[ZERO]]
+  // CHECK: %[[M_NEG:.*]] = llvm.icmp "slt" %[[M]], %[[ZERO]]
   // CHECK: %[[DIFF_SIGN:.*]] = llvm.icmp "ne" %[[N_NEG]], %[[M_NEG]]
-  // CHECK: %[[N_NON_ZERO:.*]] = llvm.icmp "ne" %[[N]], %[[ZERO]]
-  // CHECK: %[[CMP:.*]] = llvm.and %[[DIFF_SIGN]], %[[N_NON_ZERO]]
-  // CHECK: %[[RESULT:.*]] = llvm.select %[[CMP]], %[[NEG_RES]], %[[POS_RES]]
+  // CHECK: %[[CMP:.*]] = llvm.and %[[INEXACT]], %[[DIFF_SIGN]]
+  // CHECK: %[[RESULT:.*]] = llvm.select %[[CMP]], %[[QUOTIENT_MINUS_ONE]], %[[QUOTIENT]]
   %result = index.floordivs %n, %m
 
   // CHECK: %[[RESULTI:.*]] = builtin.unrealized_conversion_cast %[[RESULT]]

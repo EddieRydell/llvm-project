@@ -134,24 +134,18 @@ func.func @floordivs(%n: index, %m: index) -> index {
   // CHECK-DAG: %[[N:.*]] = builtin.unrealized_conversion_cast %[[NI]]
   // CHECK-DAG: %[[M:.*]] = builtin.unrealized_conversion_cast %[[MI]]
   // CHECK: %[[ZERO:.*]] = spirv.Constant 0
-  // CHECK: %[[POS_ONE:.*]] = spirv.Constant 1
-  // CHECK: %[[NEG_ONE:.*]] = spirv.Constant -1
+  // CHECK: %[[ONE:.*]] = spirv.Constant 1
 
-  // CHECK: %[[M_NEG:.*]] = spirv.SLessThan %[[M]], %[[ZERO]]
-  // CHECK: %[[X:.*]] = spirv.Select %[[M_NEG]], %[[POS_ONE]], %[[NEG_ONE]]
+  // CHECK: %[[QUOTIENT:.*]] = spirv.SDiv %[[N]], %[[M]]
+  // CHECK: %[[QUOTIENT_MINUS_ONE:.*]] = spirv.ISub %[[QUOTIENT]], %[[ONE]]
 
-  // CHECK: %[[X_MINUS_N:.*]] = spirv.ISub %[[X]], %[[N]]
-  // CHECK: %[[X_MINUS_N_DIV_M:.*]] = spirv.SDiv %[[X_MINUS_N]], %[[M]]
-  // CHECK: %[[NEG_RES:.*]] = spirv.ISub %[[NEG_ONE]], %[[X_MINUS_N_DIV_M]]
-
-  // CHECK: %[[POS_RES:.*]] = spirv.SDiv %[[N]], %[[M]]
-
+  // CHECK: %[[PRODUCT:.*]] = spirv.IMul %[[QUOTIENT]], %[[M]]
+  // CHECK: %[[INEXACT:.*]] = spirv.INotEqual %[[N]], %[[PRODUCT]]
   // CHECK: %[[N_NEG:.*]] = spirv.SLessThan %[[N]], %[[ZERO]]
+  // CHECK: %[[M_NEG:.*]] = spirv.SLessThan %[[M]], %[[ZERO]]
   // CHECK: %[[DIFF_SIGN:.*]] = spirv.LogicalNotEqual %[[N_NEG]], %[[M_NEG]]
-  // CHECK: %[[N_NON_ZERO:.*]] = spirv.INotEqual %[[N]], %[[ZERO]]
-
-  // CHECK: %[[CMP:.*]] = spirv.LogicalAnd %[[DIFF_SIGN]], %[[N_NON_ZERO]]
-  // CHECK: %[[RESULT:.*]] = spirv.Select %[[CMP]], %[[NEG_RES]], %[[POS_RES]]
+  // CHECK: %[[CMP:.*]] = spirv.LogicalAnd %[[INEXACT]], %[[DIFF_SIGN]]
+  // CHECK: %[[RESULT:.*]] = spirv.Select %[[CMP]], %[[QUOTIENT_MINUS_ONE]], %[[QUOTIENT]]
   %result = index.floordivs %n, %m
 
   // %[[RESULTI:.*] = builtin.unrealized_conversion_cast %[[RESULT]]
