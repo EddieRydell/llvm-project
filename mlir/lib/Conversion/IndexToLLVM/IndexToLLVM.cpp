@@ -101,8 +101,8 @@ struct ConvertIndexCeilDivU : mlir::ConvertOpToLLVMPattern<CeilDivUOp> {
 // ConvertIndexFloorDivS
 //===----------------------------------------------------------------------===//
 
-/// Convert `floordivs(n, m)` into `x = m < 0 ? 1 : -1` and then
-/// `n*m < 0 ? -1 - (x-n)/m : n/m`.
+/// Convert `floordivs(n, m)` into `z = n / m` and then
+/// `z*m != n && (n < 0) != (m < 0) ? z - 1 : z`.
 struct ConvertIndexFloorDivS : mlir::ConvertOpToLLVMPattern<FloorDivSOp> {
   using ConvertOpToLLVMPattern::ConvertOpToLLVMPattern;
 
@@ -114,31 +114,27 @@ struct ConvertIndexFloorDivS : mlir::ConvertOpToLLVMPattern<FloorDivSOp> {
     Value m = adaptor.getRhs();
     Value zero = LLVM::ConstantOp::create(rewriter, loc, n.getType(), 0);
     Value posOne = LLVM::ConstantOp::create(rewriter, loc, n.getType(), 1);
-    Value negOne = LLVM::ConstantOp::create(rewriter, loc, n.getType(), -1);
 
-    // Compute `x`.
-    Value mNeg =
-        LLVM::ICmpOp::create(rewriter, loc, LLVM::ICmpPredicate::slt, m, zero);
-    Value x = LLVM::SelectOp::create(rewriter, loc, mNeg, posOne, negOne);
+    // Compute the truncated quotient. sdiv rounds towards zero, so it already
+    // rounds down whenever the exact quotient is positive.
+    Value quotient = LLVM::SDivOp::create(rewriter, loc, n, m);
+    Value quotientMinusOne =
+        LLVM::SubOp::create(rewriter, loc, quotient, posOne);
 
-    // Compute the negative result.
-    Value xMinusN = LLVM::SubOp::create(rewriter, loc, x, n);
-    Value xMinusNDivM = LLVM::SDivOp::create(rewriter, loc, xMinusN, m);
-    Value negRes = LLVM::SubOp::create(rewriter, loc, negOne, xMinusNDivM);
-
-    // Compute the positive result.
-    Value posRes = LLVM::SDivOp::create(rewriter, loc, n, m);
-
-    // Pick the negative result if `n` and `m` have different signs and `n` is
-    // non-zero, i.e. `(n < 0) != (m < 0) && n != 0`.
+    // Correct the quotient by one if the division is inexact and the exact
+    // quotient is negative, i.e. if `n` and `m` have different signs.
+    Value product = LLVM::MulOp::create(rewriter, loc, quotient, m);
+    Value inexact = LLVM::ICmpOp::create(rewriter, loc, LLVM::ICmpPredicate::ne,
+                                         n, product);
     Value nNeg =
         LLVM::ICmpOp::create(rewriter, loc, LLVM::ICmpPredicate::slt, n, zero);
+    Value mNeg =
+        LLVM::ICmpOp::create(rewriter, loc, LLVM::ICmpPredicate::slt, m, zero);
     Value diffSign = LLVM::ICmpOp::create(rewriter, loc,
                                           LLVM::ICmpPredicate::ne, nNeg, mNeg);
-    Value nNonZero =
-        LLVM::ICmpOp::create(rewriter, loc, LLVM::ICmpPredicate::ne, n, zero);
-    Value cmp = LLVM::AndOp::create(rewriter, loc, diffSign, nNonZero);
-    rewriter.replaceOpWithNewOp<LLVM::SelectOp>(op, cmp, negRes, posRes);
+    Value cmp = LLVM::AndOp::create(rewriter, loc, inexact, diffSign);
+    rewriter.replaceOpWithNewOp<LLVM::SelectOp>(op, cmp, quotientMinusOne,
+                                                quotient);
     return success();
   }
 };
